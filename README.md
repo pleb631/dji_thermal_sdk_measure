@@ -6,7 +6,65 @@
 
 ---
 
-## 📷 机型协议与识别标记
+##  安装
+
+要求 Python 3.10+（自动安装依赖 `numpy>=1.20.0`）：
+
+```bash
+pip install dji-thermal-measurement
+```
+
+或使用 `uv`：
+
+```bash
+uv add dji-thermal-measurement
+```
+
+从源码本地安装（用于开发或运行测试）：
+
+```bash
+git clone https://github.com/pleb631/dji_thermal_sdk_reverse.git
+cd dji_thermal_sdk_reverse
+pip install -e .
+```
+
+---
+
+## 快速使用
+
+### Python API
+
+```python
+from thermal_measurement import measure_float32
+
+# 读取 DJI R-JPEG 二进制文件
+with open("DJI_0001_R.JPG", "rb") as f:
+    jpeg_bytes = f.read()
+
+# 解算温度矩阵（单位：摄氏度）
+temperatures, (height, width) = measure_float32(jpeg_bytes)
+
+# temperatures 为 NumPy float32 数组，可直接 reshape
+temp_grid = temperatures.reshape((height, width))
+print(f"分辨率: {width}x{height}")
+print(
+    f"最高温: {temp_grid.max():.2f}°C, 最低温: {temp_grid.min():.2f}°C, 均温: {temp_grid.mean():.2f}°C"
+)
+```
+
+---
+
+### CLI 命令行
+
+安装后可直接使用 `dji-thermal-measure` 命令，或通过模块调用：
+
+```bash
+dji-thermal-measure -s input_R.jpg -o output.raw -a measure --measurefmt float32
+# 或
+python -m thermal_measurement.radiometry -s input_R.jpg -o output.raw -a measure --measurefmt float32
+```
+
+##  机型协议与识别标记
 
 程序通过解析 JPEG 二进制流中的 **APP 私有标记段及其魔数签名（Magic Bytes）** 自动识别协议与测温算法，无需依赖外部机型元数据：
 
@@ -45,42 +103,7 @@
 
 ---
 
-## 🚀 快速使用
-
-### 环境要求
-
-- Python 3.10+
-- `pip install numpy`
-
-### Python API
-
-```python
-from thermal_measurement import measure_float32
-
-# 读取 DJI R-JPEG 二进制文件
-with open("DJI_0001_R.JPG", "rb") as f:
-    jpeg_bytes = f.read()
-
-# 解算温度矩阵（单位：摄氏度）
-temperatures, (height, width) = measure_float32(jpeg_bytes)
-
-# temperatures 为 NumPy float32 数组，可直接 reshape
-temp_grid = temperatures.reshape((height, width))
-print(f"分辨率: {width}x{height}")
-print(
-    f"最高温: {temp_grid.max():.2f}°C, 最低温: {temp_grid.min():.2f}°C, 均温: {temp_grid.mean():.2f}°C"
-)
-```
-
-### CLI 命令行
-
-```bash
-python -m thermal_measurement.radiometry -s input_R.jpg -o output.raw -a measure --measurefmt float32
-```
-
----
-
-## 🧪 运行测试与基准测速
+##  运行测试与基准测速
 
 ### 单元与位级回归测试
 
