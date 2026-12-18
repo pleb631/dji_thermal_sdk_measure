@@ -4,9 +4,11 @@
 
 无需依赖官方 C SDK 或动态链接库，直接解算 DJI 各系列无人机红外热成像图像并输出摄氏度（float32）温度矩阵，计算结果与官方 SDK 保持 **100% 位级一致（Bit-Exact）**。
 
+由于彻底脱离了官方闭源的 x86_64 C SDK（`libdirp.so`），本项目可直接运行在 **ARM（如 NVIDIA Jetson、树莓派、Apple Silicon、ARM64 服务器）** 等非 x86 架构以及 **Linux / macOS / Windows** 跨平台环境中。
+
 ---
 
-##  安装
+## 安装
 
 要求 Python 3.10+（自动安装依赖 `numpy>=1.20.0`）：
 
@@ -64,7 +66,7 @@ dji-thermal-measure -s input_R.jpg -o output.raw -a measure --measurefmt float32
 python -m thermal_measurement.radiometry -s input_R.jpg -o output.raw -a measure --measurefmt float32
 ```
 
-##  机型协议与识别标记
+## 机型协议与识别标记
 
 程序通过解析 JPEG 二进制流中的 **APP 私有标记段及其魔数签名（Magic Bytes）** 自动识别协议与测温算法，无需依赖外部机型元数据：
 
@@ -81,29 +83,29 @@ python -m thermal_measurement.radiometry -s input_R.jpg -o output.raw -a measure
 
 ## 官方 SDK 与本仓库的性能对比
 
-在同一个 Linux Docker 容器（`python:3.12`）和 Python 进程中，交替调用官方 SDK 1.9 的 `libdirp.so` 和本仓库的 `measure_float32`。使用 DJI Thermal SDK 1.9 样本集的 54 张 R-JPEG，各测 20 轮，每种实现共测 1080 次。
+在同一个 Linux Docker 容器（`python:3.12`）和 Python 进程中，通过 [benchmark_sdk.py](benchmark_sdk.py) 交替调用官方 SDK 1.9 的 `libdirp.so` 和本仓库的 `measure_float32`。使用 DJI Thermal SDK 1.9 样本集的 54 张 R-JPEG，每张样本预先创建常驻 SDK 句柄并预热（`--warmup 3`），再正式测速 20 轮（`--runs 20`），每种实现共测 1080 次。
 
-**全样本平均耗时从 SDK 的 83.45 ms/张降到本仓库的 1.70 ms/张，实测加速约 49.0 倍。** 54 张图的 float32 输出逐字节一致，两边均匹配参考 SHA-256。
+**全样本平均耗时从 SDK 的 72.76 ms/张降到本仓库的 1.71 ms/张，实测加速约 42.6 倍。** 54 张图的 float32 输出逐字节一致，两边均匹配参考 SHA-256。
 
 | 机型 | 样本数 | 官方 SDK（ms/张） | 本仓库（ms/张） | 加速比 |
 | :--- | ---: | ---: | ---: | ---: |
-| H20N | 5 | 55.76 | 1.27 | 43.8x |
-| H20T | 4 | 26.89 | 1.61 | 16.7x |
-| H30T | 5 | 298.34 | 3.64 | 81.9x |
-| M2EA | 5 | 49.83 | 1.18 | 42.2x |
-| M30T | 5 | 36.68 | 1.11 | 33.1x |
-| M3T | 5 | 58.76 | 1.20 | 49.1x |
-| M3TD | 10 | 36.55 | 1.35 | 27.0x |
-| M4T | 5 | 41.96 | 1.49 | 28.2x |
-| M5T | 5 | 247.79 | 3.57 | 69.5x |
-| XT S | 5 | 17.55 | 0.92 | 19.0x |
-| **全样本平均** | **54** | **83.45** | **1.70** | **49.0x** |
+| H20N | 5 | 47.44 | 1.19 | 39.8x |
+| H20T | 4 | 13.95 | 1.57 | 8.9x |
+| H30T | 5 | 284.25 | 3.71 | 76.6x |
+| M2EA | 5 | 41.71 | 1.15 | 36.4x |
+| M30T | 5 | 29.84 | 1.05 | 28.3x |
+| M3T | 5 | 51.08 | 1.20 | 42.6x |
+| M3TD | 10 | 26.47 | 1.30 | 20.3x |
+| M4T | 5 | 30.84 | 1.50 | 20.6x |
+| M5T | 5 | 232.71 | 3.89 | 59.9x |
+| XT S | 5 | 3.82 | 0.91 | 4.2x |
+| **全样本平均** | **54** | **72.76** | **1.71** | **42.6x** |
 
-输入预先读入内存。SDK 计时包含输出缓冲区分配、句柄创建、`dirp_measure_ex` 和句柄销毁。本仓库计时覆盖 `measure_float32` 的完整调用。两边都排除了文件读写、容器启动和哈希校验。加速比以舍入前的平均耗时计算。
+输入预先读入内存。SDK 计时仅包含输出缓冲区分配与 `dirp_measure_ex` 调用，句柄的创建（`dirp_create_from_rjpeg`）与销毁（`dirp_destroy`）作为常驻初始化排除在计时之外；本仓库计时覆盖 `measure_float32` 的完整调用（含 JPEG 段解析与数组分配）。正式计时前双方均执行 3 轮 warmup 预热，每轮交替调用顺序；两边均排除了文件读写、容器启动和哈希校验。加速比以舍入前的平均耗时计算。
 
 ---
 
-##  运行测试与基准测速
+## 运行测试与基准测速
 
 ### 单元与位级回归测试
 
@@ -119,4 +121,8 @@ python -m unittest discover -s tests -v
 python benchmark.py --runs 9
 ```
 
-此脚本测量本仓库实现，输出总体平均延迟、吞吐率（FPS）和各机型耗时。上面的对比通过 Python `ctypes` 直接调用官方动态库。
+此脚本测量本仓库实现，输出总体平均延迟、吞吐率（FPS）和各机型耗时。如需在 Linux x86_64 环境复现与官方 SDK 的对比测试，可运行：
+
+```bash
+LD_LIBRARY_PATH=.dji-sdk python benchmark_sdk.py --runs 20 --warmup 3
+```

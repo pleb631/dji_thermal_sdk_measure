@@ -28,60 +28,76 @@ def load_sdk(sdk_dir):
         if status:
             raise RuntimeError(f"{operation.__name__} returned {status}")
 
-    def measure(data, shape):
+    def create_handle(data):
         handle = ct.c_void_p()
-        output = (ct.c_float * (shape[0] * shape[1]))()
         check(lib.dirp_create_from_rjpeg, data, len(data), ct.byref(handle))
-        try:
-            check(lib.dirp_measure_ex, handle, output, ct.sizeof(output))
-        finally:
-            check(lib.dirp_destroy, handle)
+        return handle
+
+    def measure(handle, shape):
+        output = (ct.c_float * (shape[0] * shape[1]))()
+        check(lib.dirp_measure_ex, handle, output, ct.sizeof(output))
         return output
 
-    return measure
+    def destroy_handle(handle):
+        check(lib.dirp_destroy, handle)
+
+    return create_handle, measure, destroy_handle
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sdk-dir", type=Path, default=ROOT / ".dji-sdk")
     parser.add_argument("--runs", type=int, default=20)
+    parser.add_argument("--warmup", type=int, default=3)
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
+    if args.warmup < 0:
+        parser.error("--warmup must be non-negative")
 
-    sdk_measure = load_sdk(args.sdk_dir)
+    create_handle, sdk_measure, destroy_handle = load_sdk(args.sdk_dir)
     fixture = ROOT / "tests/fixtures/dji_tsdk_1_9"
     manifest = json.loads((fixture / "manifest.json").read_text(encoding="utf-8"))
     samples = [
         (sample, (fixture / sample["image"]).read_bytes()) for sample in manifest
     ]
 
-    for sample, data in samples:
-        shape = tuple(sample["shape"])
-        output, actual_shape = measure_float32(data)
-        raw = bytes(sdk_measure(data, shape))
-        if (
-            actual_shape != shape
-            or raw != output.tobytes()
-            or hashlib.sha256(raw).hexdigest() != sample["float32_le_sha256"]
-        ):
-            raise ValueError(f"Float32 reference mismatch for {sample['image']}")
-    print(f"{len(samples)} images matched byte for byte", flush=True)
-
     times = {}
-    for round_index in range(args.runs):
-        for sample, data in samples:
-            model = Path(sample["image"]).parent.name
-            shape = tuple(sample["shape"])
-            timings = times.setdefault(model, ([], []))
-            for index in (round_index % 2, 1 - round_index % 2):
-                start = perf_counter_ns()
-                result = (
-                    sdk_measure(data, shape) if index == 0 else measure_float32(data)
-                )
-                elapsed_ms = (perf_counter_ns() - start) / 1e6
-                del result
-                timings[index].append(elapsed_ms)
+    for sample, data in samples:
+        model = Path(sample["image"]).parent.name
+        shape = tuple(sample["shape"])
+        timings = times.setdefault(model, ([], []))
+
+        handle = create_handle(data)
+        try:
+            output, actual_shape = measure_float32(data)
+            raw = bytes(sdk_measure(handle, shape))
+            if (
+                actual_shape != shape
+                or raw != output.tobytes()
+                or hashlib.sha256(raw).hexdigest() != sample["float32_le_sha256"]
+            ):
+                raise ValueError(f"Float32 reference mismatch for {sample['image']}")
+
+            for _ in range(args.warmup):
+                sdk_measure(handle, shape)
+                measure_float32(data)
+
+            for round_index in range(args.runs):
+                for index in (round_index % 2, 1 - round_index % 2):
+                    start = perf_counter_ns()
+                    result = (
+                        sdk_measure(handle, shape)
+                        if index == 0
+                        else measure_float32(data)
+                    )
+                    elapsed_ms = (perf_counter_ns() - start) / 1e6
+                    del result
+                    timings[index].append(elapsed_ms)
+        finally:
+            destroy_handle(handle)
+
+    print(f"{len(samples)} images matched byte for byte", flush=True)
 
     print(f"{'Model':<10} {'SDK ms':>10} {'Repo ms':>10} {'Speedup':>10}")
     for model, (sdk_times, repo_times) in sorted(times.items()):
