@@ -6,6 +6,8 @@
 
 由于彻底脱离了官方闭源的 x86_64 C SDK（`libdirp.so`），本项目可直接运行在 **ARM（如 NVIDIA Jetson、树莓派、Apple Silicon、ARM64 服务器）** 等非 x86 架构以及 **Linux / macOS / Windows** 跨平台环境中。
 
+> **在线演示 Demo**：[https://pleb631.github.io/dji_thermal_sdk_measure/](https://pleb631.github.io/dji_thermal_sdk_measure/)（纯浏览器端 Pyodide 本地解算，支持左键画框局部测温、右键拖拽平移、滚轮缩放及中英文切换）
+
 ---
 
 ## 安装
