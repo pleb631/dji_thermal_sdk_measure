@@ -148,9 +148,30 @@ body {
   font-size: 14px;
 }
 
-.btn-lang {
-  min-width: 44px;
-  font-family: var(--mono);
+.lang-switch {
+  display: inline-flex;
+  height: 30px;
+  padding: 2px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.lang-btn {
+  height: 100%;
+  padding: 0 9px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.lang-btn.active {
+  background: var(--bg-field);
+  color: var(--text-primary);
   font-weight: 600;
 }
 

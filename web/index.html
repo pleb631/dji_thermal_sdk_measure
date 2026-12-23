@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DJI Thermal ROI Workbench</title>
-  <link rel="stylesheet" href="./styles.css" />
-  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js"></script>
+  <link rel="stylesheet" href="./styles.css?v=3" />
+  <script defer src="https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -18,7 +18,10 @@
     </div>
 
     <div class="toolbar">
-      <button id="lang-toggle-btn" class="btn btn-lang" type="button" title="Switch language / 切换语言">EN</button>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button id="lang-zh-btn" class="lang-btn active" type="button">中文</button>
+        <button id="lang-en-btn" class="lang-btn" type="button">EN</button>
+      </div>
 
       <label class="btn btn-primary" for="file-input" data-i18n="openFile">打开 R-JPEG</label>
       <input id="file-input" type="file" accept=".jpg,.jpeg,image/jpeg" hidden />
@@ -146,6 +149,6 @@
     </aside>
   </main>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=3"></script>
 </body>
 </html>

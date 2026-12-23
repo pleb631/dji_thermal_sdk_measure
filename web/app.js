@@ -120,7 +120,8 @@ const I18N = {
 const els = {
   engineStatus: document.getElementById("engine-status"),
   engineStatusText: document.getElementById("engine-status-text"),
-  langToggleBtn: document.getElementById("lang-toggle-btn"),
+  langZhBtn: document.getElementById("lang-zh-btn"),
+  langEnBtn: document.getElementById("lang-en-btn"),
   fileInput: document.getElementById("file-input"),
   zoomOutBtn: document.getElementById("zoom-out-btn"),
   zoomInBtn: document.getElementById("zoom-in-btn"),
@@ -189,7 +190,8 @@ function t(key, ...args) {
 function applyLanguage() {
   document.documentElement.lang = state.lang === "en" ? "en" : "zh-CN";
   document.title = t("pageTitle");
-  els.langToggleBtn.textContent = t("langToggle");
+  els.langZhBtn.classList.toggle("active", state.lang === "zh");
+  els.langEnBtn.classList.toggle("active", state.lang === "en");
 
   document.querySelectorAll("[data-i18n]").forEach((node) => {
     const key = node.getAttribute("data-i18n");
@@ -786,11 +788,18 @@ els.clearHistoryBtn.addEventListener("click", () => {
   els.historyList.innerHTML = `<p class="empty-hint" data-i18n="historyHint">${t("historyHint")}</p>`;
 });
 
-els.langToggleBtn.addEventListener("click", () => {
-  state.lang = state.lang === "zh" ? "en" : "zh";
-  localStorage.setItem("dji_roi_lang", state.lang);
+function setLanguage(lang) {
+  state.lang = lang === "en" ? "en" : "zh";
+  try {
+    localStorage.setItem("dji_roi_lang", state.lang);
+  } catch {
+    // ignore storage errors
+  }
   applyLanguage();
-});
+}
+
+els.langZhBtn.addEventListener("click", () => setLanguage("zh"));
+els.langEnBtn.addEventListener("click", () => setLanguage("en"));
 
 els.fileInput.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
