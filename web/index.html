@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DJI Thermal ROI Workbench</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>DJI 红外局部测温台</h1>
+      <span id="engine-status" class="engine-badge engine-loading">
+        <span class="engine-dot" aria-hidden="true"></span>
+        <span id="engine-status-text">正在加载 Pyodide 引擎…</span>
+      </span>
+    </div>
+
+    <div class="toolbar">
+      <label class="btn btn-primary" for="file-input">打开 R-JPEG</label>
+      <input id="file-input" type="file" accept=".jpg,.jpeg,image/jpeg" hidden />
+
+      <label class="field-inline" title="以选框中心为基准向外扩展的倍率">
+        <span>扩展倍率</span>
+        <input id="expand-ratio" type="number" min="1.0" max="5.0" step="0.1" value="1.2" />
+        <span>倍</span>
+      </label>
+
+      <div class="zoom-bar" aria-label="缩放控制">
+        <button id="zoom-out-btn" class="btn btn-icon" type="button" disabled title="缩小 (-)">−</button>
+        <span id="zoom-label" class="zoom-label">100%</span>
+        <button id="zoom-in-btn" class="btn btn-icon" type="button" disabled title="放大 (+)">+</button>
+        <button id="zoom-fit-btn" class="btn btn-ghost" type="button" disabled title="适应窗口 (0)">适应窗口</button>
+      </div>
+
+      <button id="reset-roi-btn" class="btn btn-ghost" type="button" disabled>清除选框</button>
+    </div>
+  </header>
+
+  <main class="workbench">
+    <section class="stage-column">
+      <div id="dropzone" class="canvas-stage">
+        <canvas id="roi-canvas"></canvas>
+
+        <div id="empty-state" class="empty-state">
+          <h2>载入 DJI R-JPEG 热成像原图</h2>
+          <p>所有测温计算在浏览器本地通过 Pyodide 完成，图像不上传至任何服务器。</p>
+          <label class="btn btn-primary" for="file-input">选择本地 R-JPEG 文件</label>
+        </div>
+
+        <div id="busy-overlay" class="busy-overlay hidden">
+          <div class="spinner"></div>
+          <p id="busy-text">正在解算温度矩阵…</p>
+        </div>
+      </div>
+
+      <footer class="stage-statusbar">
+        <div class="controls-guide">
+          <span>左键拖拽画框</span>
+          <span>右键拖拽平移</span>
+          <span>滚轮缩放</span>
+        </div>
+        <div id="cursor-readout" class="cursor-readout">悬停图像查看实时温度</div>
+      </footer>
+    </section>
+
+    <aside class="inspector-rail">
+      <section class="rail-section">
+        <div class="section-head">
+          <h2>选区测温</h2>
+          <span id="roi-badge" class="status-tag">未选区</span>
+        </div>
+
+        <div class="readout-pair">
+          <div class="readout-cell readout-hot">
+            <div class="readout-title">
+              <i class="swatch swatch-hot"></i>
+              <span>内窗口最高温</span>
+            </div>
+            <strong id="val-inner-max" class="readout-number">--</strong>
+            <span id="pos-inner-max" class="readout-coord">坐标 --</span>
+          </div>
+
+          <div class="readout-cell readout-cold">
+            <div class="readout-title">
+              <i class="swatch swatch-cold"></i>
+              <span><span id="label-ratio">1.2</span>× 外框最低温</span>
+            </div>
+            <strong id="val-outer-min" class="readout-number">--</strong>
+            <span id="pos-outer-min" class="readout-coord">坐标 --</span>
+          </div>
+        </div>
+
+        <dl class="kv-table">
+          <div class="kv-row">
+            <dt>局部温差</dt>
+            <dd id="val-delta">--</dd>
+          </div>
+          <div class="kv-row">
+            <dt>内框 / 外框均值</dt>
+            <dd id="val-means">--</dd>
+          </div>
+          <div class="kv-row">
+            <dt>内框矩阵范围</dt>
+            <dd id="box-inner-temp">--</dd>
+          </div>
+          <div class="kv-row">
+            <dt>外框矩阵范围</dt>
+            <dd id="box-outer-temp">--</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="rail-section">
+        <div class="section-head">
+          <h2>整图参数</h2>
+        </div>
+        <dl class="kv-table">
+          <div class="kv-row">
+            <dt>文件</dt>
+            <dd id="meta-filename" class="truncate">--</dd>
+          </div>
+          <div class="kv-row">
+            <dt>可见光 / 红外</dt>
+            <dd id="meta-resolution">--</dd>
+          </div>
+          <div class="kv-row">
+            <dt>高 / 低 / 均温</dt>
+            <dd id="meta-global-temps">--</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="rail-section rail-history">
+        <div class="section-head">
+          <h2>测量记录</h2>
+          <button id="clear-history-btn" class="text-btn" type="button">清空</button>
+        </div>
+        <div id="history-list" class="history-list">
+          <p class="empty-hint">按住鼠标左键在图上画框即可记录</p>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
