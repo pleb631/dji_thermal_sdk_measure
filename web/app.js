@@ -14,9 +14,113 @@ const PACKAGE_FILES = [
   "data/iirp_tables.json",
 ];
 
+const I18N = {
+  zh: {
+    pageTitle: "DJI 红外局部测温台",
+    appTitle: "DJI 红外局部测温台",
+    langToggle: "EN",
+    openFile: "打开 R-JPEG",
+    expandTitle: "以选框中心为基准向外扩展的倍率",
+    expandLabel: "扩展倍率",
+    expandUnit: "倍",
+    zoomOutTitle: "缩小 (-)",
+    zoomInTitle: "放大 (+)",
+    zoomFit: "适应窗口",
+    zoomFitTitle: "适应窗口 (0)",
+    clearRoi: "清除选框",
+    emptyTitle: "载入 DJI R-JPEG 热成像原图",
+    emptyDesc: "所有测温计算在浏览器本地通过 Pyodide 完成，图像不上传至任何服务器。",
+    selectFile: "选择本地 R-JPEG 文件",
+    guideDraw: "左键拖拽画框",
+    guidePan: "右键拖拽平移",
+    guideZoom: "滚轮缩放",
+    cursorDefault: "悬停图像查看实时温度",
+    cursorOutside: "光标在图像外",
+    roiSection: "选区测温",
+    roiNone: "未选区",
+    roiDone: (r) => `${r}× 已测量`,
+    innerMaxLabel: "内窗口最高温",
+    outerMinLabel: "外框最低温",
+    coordNone: "坐标 --",
+    deltaLabel: "局部温差",
+    meansLabel: "内框 / 外框均值",
+    innerBoxLabel: "内框矩阵范围",
+    outerBoxLabel: "外框矩阵范围",
+    imageSection: "整图参数",
+    fileLabel: "文件",
+    resolutionLabel: "可见光 / 红外",
+    globalTempLabel: "高 / 低 / 均温",
+    historySection: "测量记录",
+    clearHistory: "清空",
+    historyHint: "按住鼠标左键在图上画框即可记录",
+    engineLoadingPyodide: "正在加载 Pyodide 运行时…",
+    engineLoadingNumpy: "正在加载 NumPy…",
+    engineLoadingPkg: "正在挂载测温模块…",
+    engineReady: "本地测温引擎就绪",
+    engineFailed: (msg) => `初始化失败: ${msg}`,
+    engineNotReadyAlert: "本地测温引擎仍在初始化，请稍候几秒再试。",
+    parsingFile: (name) => `正在解析 ${name}…`,
+    decodeError: "无法解码 JPEG 图像",
+    measureError: (msg) => `测温失败：${msg}\n请确认上传的是未重编码的原始 DJI R-JPEG 文件。`,
+    missingModule: "未找到 thermal_measurement 模块目录",
+    fetchFailed: (p, s) => `加载失败: ${p} (${s})`,
+  },
+  en: {
+    pageTitle: "DJI Thermal ROI Workbench",
+    appTitle: "DJI Thermal ROI Workbench",
+    langToggle: "中文",
+    openFile: "Open R-JPEG",
+    expandTitle: "Expansion factor around the drawn window center",
+    expandLabel: "Expand",
+    expandUnit: "×",
+    zoomOutTitle: "Zoom out (-)",
+    zoomInTitle: "Zoom in (+)",
+    zoomFit: "Fit",
+    zoomFitTitle: "Fit to window (0)",
+    clearRoi: "Clear ROI",
+    emptyTitle: "Load a DJI R-JPEG Thermal Image",
+    emptyDesc: "All radiometric calculations run locally in your browser via Pyodide. Images are never uploaded.",
+    selectFile: "Select Local R-JPEG",
+    guideDraw: "Left-drag to draw ROI",
+    guidePan: "Right-drag to pan",
+    guideZoom: "Scroll to zoom",
+    cursorDefault: "Hover image to inspect pixel temperature",
+    cursorOutside: "Cursor outside image",
+    roiSection: "ROI Measurement",
+    roiNone: "No ROI",
+    roiDone: (r) => `${r}× Measured`,
+    innerMaxLabel: "Inner Max",
+    outerMinLabel: "Outer Min",
+    coordNone: "Coord --",
+    deltaLabel: "Delta (Max − Min)",
+    meansLabel: "Inner / Outer Mean",
+    innerBoxLabel: "Inner IR Bounds",
+    outerBoxLabel: "Outer IR Bounds",
+    imageSection: "Image Metadata",
+    fileLabel: "File",
+    resolutionLabel: "Visual / IR",
+    globalTempLabel: "Max / Min / Mean",
+    historySection: "History",
+    clearHistory: "Clear",
+    historyHint: "Left-drag on the image to record ROI stats",
+    engineLoadingPyodide: "Loading Pyodide runtime…",
+    engineLoadingNumpy: "Loading NumPy…",
+    engineLoadingPkg: "Mounting thermal module…",
+    engineReady: "Local engine ready",
+    engineFailed: (msg) => `Init failed: ${msg}`,
+    engineNotReadyAlert: "Local engine is still initializing. Please wait a moment.",
+    parsingFile: (name) => `Parsing ${name}…`,
+    decodeError: "Failed to decode JPEG image",
+    measureError: (msg) => `Measurement failed: ${msg}\nPlease use an unmodified original DJI R-JPEG file.`,
+    missingModule: "thermal_measurement package directory not found",
+    fetchFailed: (p, s) => `Failed to fetch: ${p} (${s})`,
+  },
+};
+
 const els = {
   engineStatus: document.getElementById("engine-status"),
   engineStatusText: document.getElementById("engine-status-text"),
+  langToggleBtn: document.getElementById("lang-toggle-btn"),
   fileInput: document.getElementById("file-input"),
   zoomOutBtn: document.getElementById("zoom-out-btn"),
   zoomInBtn: document.getElementById("zoom-in-btn"),
@@ -50,6 +154,8 @@ const els = {
 const ctx = els.canvas.getContext("2d");
 
 const state = {
+  lang: localStorage.getItem("dji_roi_lang") === "en" ? "en" : "zh",
+  enginePhase: { kind: "loading", key: "engineLoadingPyodide", arg: null },
   pyodide: null,
   ready: false,
   image: null,
@@ -74,9 +180,38 @@ const state = {
   },
 };
 
-function setEngineStatus(kind, text) {
+function t(key, ...args) {
+  const dict = I18N[state.lang] || I18N.zh;
+  const entry = dict[key];
+  return typeof entry === "function" ? entry(...args) : entry;
+}
+
+function applyLanguage() {
+  document.documentElement.lang = state.lang === "en" ? "en" : "zh-CN";
+  document.title = t("pageTitle");
+  els.langToggleBtn.textContent = t("langToggle");
+
+  document.querySelectorAll("[data-i18n]").forEach((node) => {
+    const key = node.getAttribute("data-i18n");
+    if (key) node.textContent = t(key);
+  });
+
+  document.querySelectorAll("[data-i18n-title]").forEach((node) => {
+    const key = node.getAttribute("data-i18n-title");
+    if (key) node.title = t(key);
+  });
+
+  setEngineStatus(state.enginePhase.kind, state.enginePhase.key, state.enginePhase.arg);
+  updateStatsPanel(state.stats);
+  if (!state.tempGrid) {
+    els.cursorReadout.textContent = t("cursorDefault");
+  }
+}
+
+function setEngineStatus(kind, key, arg = null) {
+  state.enginePhase = { kind, key, arg };
   els.engineStatus.className = `engine-badge engine-${kind}`;
-  els.engineStatusText.textContent = text;
+  els.engineStatusText.textContent = t(key, arg);
 }
 
 function setBusy(busy, text = "正在处理…") {
@@ -161,18 +296,18 @@ async function resolvePackageBaseUrl() {
     const res = await fetch(`${candidate}/__init__.py`, { method: "HEAD" });
     if (res.ok) return candidate;
   }
-  throw new Error("未找到 thermal_measurement 模块目录");
+  throw new Error(t("missingModule"));
 }
 
 async function initEngine() {
   try {
-    setEngineStatus("loading", "正在加载 Pyodide 运行时…");
+    setEngineStatus("loading", "engineLoadingPyodide");
     const pyodide = await loadPyodide();
 
-    setEngineStatus("loading", "正在加载 NumPy…");
+    setEngineStatus("loading", "engineLoadingNumpy");
     await pyodide.loadPackage("numpy");
 
-    setEngineStatus("loading", "正在挂载测温模块…");
+    setEngineStatus("loading", "engineLoadingPkg");
     const baseUrl = await resolvePackageBaseUrl();
     pyodide.FS.mkdirTree("/app/thermal_measurement/data");
 
@@ -180,7 +315,7 @@ async function initEngine() {
       PACKAGE_FILES.map(async (relPath) => {
         const res = await fetch(`${baseUrl}/${relPath}`);
         if (!res.ok) {
-          throw new Error(`加载失败: ${relPath} (${res.status})`);
+          throw new Error(t("fetchFailed", relPath, res.status));
         }
         const content = new Uint8Array(await res.arrayBuffer());
         pyodide.FS.writeFile(`/app/thermal_measurement/${relPath}`, content);
@@ -196,10 +331,10 @@ from thermal_measurement import measure_float32
 
     state.pyodide = pyodide;
     state.ready = true;
-    setEngineStatus("ready", "本地测温引擎就绪");
+    setEngineStatus("ready", "engineReady");
   } catch (err) {
     console.error(err);
-    setEngineStatus("error", `初始化失败: ${err.message}`);
+    setEngineStatus("error", "engineFailed", err.message);
   }
 }
 
@@ -409,11 +544,11 @@ function renderCanvas() {
 
 function updateStatsPanel(stats) {
   if (!stats) {
-    els.roiBadge.textContent = "未选区";
+    els.roiBadge.textContent = t("roiNone");
     els.valInnerMax.textContent = "--";
-    els.posInnerMax.textContent = "坐标 --";
+    els.posInnerMax.textContent = t("coordNone");
     els.valOuterMin.textContent = "--";
-    els.posOuterMin.textContent = "坐标 --";
+    els.posOuterMin.textContent = t("coordNone");
     els.valDelta.textContent = "--";
     els.valMeans.textContent = "--";
     els.boxInnerTemp.textContent = "--";
@@ -421,7 +556,7 @@ function updateStatsPanel(stats) {
     return;
   }
 
-  els.roiBadge.textContent = `${stats.expandRatio.toFixed(1)}× 已测量`;
+  els.roiBadge.textContent = t("roiDone", stats.expandRatio.toFixed(1));
   els.valInnerMax.textContent = `${stats.maxTemp.toFixed(2)} °C`;
   els.posInnerMax.textContent = `IR (${stats.maxPtTemp[0]}, ${stats.maxPtTemp[1]})`;
   els.valOuterMin.textContent = `${stats.minTemp.toFixed(2)} °C`;
@@ -448,11 +583,11 @@ function appendHistory(stats) {
 async function handleFile(file) {
   if (!file) return;
   if (!state.ready) {
-    alert("本地测温引擎仍在初始化，请稍候几秒再试。");
+    alert(t("engineNotReadyAlert"));
     return;
   }
 
-  setBusy(true, `正在解析 ${file.name}…`);
+  setBusy(true, t("parsingFile", file.name));
   try {
     const buffer = await file.arrayBuffer();
     const bytes = new Uint8Array(buffer);
@@ -461,7 +596,7 @@ async function handleFile(file) {
     const img = await new Promise((resolve, reject) => {
       const image = new Image();
       image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error("无法解码 JPEG 图像"));
+      image.onerror = () => reject(new Error(t("decodeError")));
       image.src = blobUrl;
     });
     URL.revokeObjectURL(blobUrl);
@@ -500,7 +635,7 @@ temps, (th, tw) = measure_float32(bytes(raw_jpeg_bytes))
     fitToViewport();
   } catch (err) {
     console.error(err);
-    alert(`测温失败：${err.message}\n请确认上传的是未重编码的原始 DJI R-JPEG 文件。`);
+    alert(t("measureError", err.message));
   } finally {
     setBusy(false);
   }
@@ -515,7 +650,7 @@ function updateCursorReadout(sx, sy) {
   if (!state.tempGrid) return;
   const [ix, iy] = screenToImage(sx, sy, false);
   if (ix < 0 || iy < 0 || ix >= state.imgW || iy >= state.imgH) {
-    els.cursorReadout.textContent = "光标在图像外";
+    els.cursorReadout.textContent = t("cursorOutside");
     return;
   }
   const tx = Math.min(state.tempW - 1, Math.max(0, Math.floor((ix * state.tempW) / state.imgW)));
@@ -648,7 +783,13 @@ els.resetRoiBtn.addEventListener("click", () => {
 });
 
 els.clearHistoryBtn.addEventListener("click", () => {
-  els.historyList.innerHTML = `<p class="empty-hint">按住鼠标左键在图上画框即可记录</p>`;
+  els.historyList.innerHTML = `<p class="empty-hint" data-i18n="historyHint">${t("historyHint")}</p>`;
+});
+
+els.langToggleBtn.addEventListener("click", () => {
+  state.lang = state.lang === "zh" ? "en" : "zh";
+  localStorage.setItem("dji_roi_lang", state.lang);
+  applyLanguage();
 });
 
 els.fileInput.addEventListener("change", (e) => {
@@ -673,4 +814,5 @@ els.dropzone.addEventListener("drop", (e) => {
   if (file) handleFile(file);
 });
 
+applyLanguage();
 initEngine();

@@ -148,6 +148,12 @@ body {
   font-size: 14px;
 }
 
+.btn-lang {
+  min-width: 44px;
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
 .field-inline {
   display: inline-flex;
   align-items: center;
